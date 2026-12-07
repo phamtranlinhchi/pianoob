@@ -9,3 +9,25 @@ imagePullSecrets: []
 
 service:
   port: 8080
+
+auth:
+  adminUsername: admin
+  existingSecret: pianoob-admin
+  passwordHashKey: password-hash
+  adminAllowRemote: false
+
+persistence:
+  storageClass: local-path
+  size: 128Mi
+  existingClaim: ""
+
+cloudflared:
+  enabled: true
+  image: cloudflare/cloudflared:2026.12.0
+  protocol: http2
+  resources:
+    requests:
+      cpu: 25m
+      memory: 32Mi
+    limits:
+      memory: 128Mi

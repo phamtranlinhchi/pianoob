@@ -4,6 +4,12 @@ services:
       context: ..
       dockerfile: Dockerfile
     image: ${PIANOOB_IMAGE:-pianoob:local}
+    environment:
+      PIANOOB_AUTH_DB: /data/accounts.sqlite
+      PIANOOB_ADMIN_USERNAME: ${PIANOOB_ADMIN_USERNAME:-admin}
+      PIANOOB_ADMIN_PASSWORD_HASH: ${PIANOOB_ADMIN_PASSWORD_HASH:-}
+    volumes:
+      - accounts:/data
     ports:
       - "${PIANOOB_BIND_ADDRESS:-127.0.0.1}:${PIANOOB_HOST_PORT:-8080}:8080"
     restart: unless-stopped
@@ -13,3 +19,5 @@ services:
       timeout: 3s
       retries: 3
       start_period: 5s
+volumes:
+  accounts:

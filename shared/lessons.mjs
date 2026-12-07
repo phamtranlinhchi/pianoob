@@ -55,13 +55,20 @@ export const lessons = [
 
 export const naturalPitches = [48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72];
 const shortcuts = ['Z', 'X', 'C', 'V', 'B', 'N', 'M', 'A', 'S', 'D', 'F', 'G', 'H', 'J', 'K'];
-const noteNames = ['Đô', 'Đô thăng', 'Rê', 'Rê thăng', 'Mi', 'Fa', 'Fa thăng', 'Sol', 'Sol thăng', 'La', 'La thăng', 'Si'];
-export const pitchName = (pitch) => `${noteNames[pitch % 12]} ${Math.floor(pitch / 12) - 1}`;
+const extendedShortcuts = 'ASDFGHJKLQWERTYUIOPZXCVBNM';
+const noteNames = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+const diatonicOffsets = [0, 2, 4, 5, 7, 9, 11];
+export const pitchClassName = (pitch, spellings) => spellings?.[pitch] ?? noteNames[pitch % 12];
+export const pitchName = (pitch, spellings) => `${pitchClassName(pitch, spellings)}${Math.floor(pitch / 12) - 1}`;
+export const diatonicIndex = (pitch) => Math.floor(pitch / 12) * 7 + diatonicOffsets.indexOf(pitch % 12);
 
-export function keyboardFor(stage) {
-  const whiteNotes = naturalPitches.filter((pitch) => stage === 2 || (stage === 0 ? pitch >= 60 : pitch <= 60));
+export function keyboardFor(stage, range) {
+  const whiteNotes = range
+    ? Array.from({ length: range[1] - range[0] + 3 }, (_, index) => range[0] - 1 + index)
+        .filter((pitch) => diatonicOffsets.includes(pitch % 12))
+    : naturalPitches.filter((pitch) => stage === 2 || (stage === 0 ? pitch >= 60 : pitch <= 60));
   return whiteNotes.flatMap((pitch, index) => {
-    const white = { pitch, shortcut: shortcuts[naturalPitches.indexOf(pitch)] };
+    const white = { pitch, shortcut: range ? extendedShortcuts[index] : shortcuts[naturalPitches.indexOf(pitch)] };
     return whiteNotes[index + 1] === pitch + 2 ? [white, { pitch: pitch + 1 }] : [white];
   });
 }

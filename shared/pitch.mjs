@@ -44,7 +44,7 @@ export function createPitchDetector(sampleRate, frameSize) {
       const frequency = rate / period;
       const midi = 69 + 12 * Math.log2(frequency / 440);
       const pitch = Math.round(midi);
-      if (frequency < 90 || frequency > 700 || Math.abs(midi - pitch) > .38) return unpitched;
+      if (frequency < 90 || frequency > 1100 || Math.abs(midi - pitch) > .38) return unpitched;
       return { pitch, rms };
     }
     return unpitched;

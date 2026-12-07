@@ -29,3 +29,21 @@ test('two notes in the same column can be entered in either order', () => {
   assert.equal(playPitch(round, 50), 'finished');
   assert.equal(accuracy(round), 50);
 });
+
+test('same-hand chords, ties and silent beats advance one playable column at a time', () => {
+  const round = createRound({ bars: [[[1,[68,72]],[1,[68,72],null,{ tie: true }],[1,null],[1,74]]] });
+  assert.deepEqual(round.playable, [0, 3]);
+  assert.equal(playPitch(round, 68), 'partial');
+  assert.equal(playPitch(round, 72), 'correct');
+  assert.deepEqual(remainingPitches(round), [74]);
+  assert.equal(playPitch(round, 74), 'finished');
+  assert.equal(accuracy(round), 100);
+});
+
+test('starting at a later measure grades only notes from that measure onward', () => {
+  const round = createRound({ bars: [[[4, 60]], [[1, null], [1, 64], [2, 67]]] }, 1);
+  assert.deepEqual(round.playable, [2, 3]);
+  assert.equal(playPitch(round, 64), 'correct');
+  assert.equal(playPitch(round, 67), 'finished');
+  assert.equal(accuracy(round), 100);
+});

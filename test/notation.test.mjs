@@ -21,7 +21,7 @@ test('grand staff draws rests, notes on both staves, and the current marker', (t
   assert.equal(container.querySelectorAll('.note.current').length, 2);
   assert.equal(container.querySelectorAll('.note.current ellipse').length, 1);
   assert.equal(container.querySelectorAll('.note.current path').length, 1);
-  assert.match(container.querySelector('title').textContent, /Đô 4/);
+  assert.match(container.querySelector('title').textContent, /C4/);
 });
 
 test('the minuet displays 3/4 and flags its eighth notes', (t) => {
@@ -33,4 +33,32 @@ test('the minuet displays 3/4 and flags its eighth notes', (t) => {
   renderScore(container, songs.find(({ id }) => id === 'petzold-minuet'), 1);
   assert.deepEqual([...container.querySelectorAll('text')].map((digit) => digit.textContent), ['3', '4']);
   assert.equal(container.querySelectorAll('.note.current path').length, 1);
+});
+
+test('the photo transcription draws its key signature, double notes and a tie', (t) => {
+  const { document } = parseHTML('<div id="score"></div>');
+  globalThis.document = document;
+  t.after(() => Reflect.deleteProperty(globalThis, 'document'));
+  const container = document.getElementById('score');
+  Object.defineProperty(container, 'clientWidth', { value: 375 });
+  renderScore(container, songs.find(({ id }) => id === 'another-day-of-sun'), 0, -1, true);
+  assert.equal(container.querySelectorAll('.score-accidental').length, 3);
+  assert.equal(container.querySelectorAll('.note.current ellipse').length, 2);
+  assert.equal(container.querySelectorAll('.score-tie').length, 1);
+  assert.equal(container.querySelector('.score-note-name.current').textContent, 'A♭ + C');
+});
+
+test('manual browsing preserves the active event and overview includes every measure', (t) => {
+  const { document } = parseHTML('<div id="score"></div>');
+  globalThis.document = document;
+  t.after(() => Reflect.deleteProperty(globalThis, 'document'));
+  const container = document.getElementById('score');
+  Object.defineProperty(container, 'clientWidth', { value: 375 });
+  const score = songs.find(({ id }) => id === 'another-day-of-sun');
+  assert.equal(renderScore(container, score, 0, -1, false, { browseMeasure: 3 }).first, 3);
+  assert.equal(container.querySelectorAll('.note.current').length, 0);
+  renderScore(container, score, 0, -1, false, { overview: true });
+  assert.equal(container.querySelectorAll('svg').length, 6);
+  assert.match(container.querySelector('svg:last-child title').textContent, /16/);
+  assert.equal(container.querySelectorAll('.note.current').length, 1);
 });

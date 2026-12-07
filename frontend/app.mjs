@@ -1,24 +1,41 @@
 import { createAudio } from './audio.mjs';
-import { keyboardFor, lessons, pitchName, stages } from '../shared/lessons.mjs';
+import { keyboardFor, lessons, pitchClassName, pitchName, stages } from '../shared/lessons.mjs';
 import { microphoneErrorMessage, openMicrophone } from './microphone.mjs';
 import { renderScore } from './notation.mjs';
 import { requestLandscape } from './orientation.mjs';
+import { mountPhotoLibrary } from './photos.mjs';
 import { accuracy, createRound, playPitch, remainingPitches } from '../shared/practice.mjs';
-import { readProgress, saveProgress } from '../shared/progress.mjs';
+import { demoTempos, readProgress, saveProgress } from '../shared/progress.mjs';
+import { availableHands, eventOffset, eventPitches, scoreForHand } from '../shared/score.mjs';
 import { songs } from '../shared/songs.mjs';
 
 const byId = (id) => document.getElementById(id);
 const audio = createAudio();
+const username = document.body.dataset.user;
+const photoLibrary = mountPhotoLibrary({
+  username, play: selectSong, playNote: (pitch) => { if (progress.sound) audio.play(pitch, .46); },
+});
 let storage;
 try {
-  storage = window.localStorage;
+  const local = window.localStorage;
+  storage = username ? {
+    getItem(key) {
+      return local.getItem(`${username}:${key}`) ?? (document.body.dataset.role === 'admin' ? local.getItem(key) : null);
+    },
+    setItem(key, value) { local.setItem(`${username}:${key}`, value); },
+  } : local;
 } catch {
   storage = null;
 }
 const progress = readProgress(storage, lessons.length);
 let lesson = lessons[progress.lesson];
 let song = null;
+let hands = [];
+const handRounds = new Map();
 let round;
+let browseMeasure = null;
+let overview = false;
+let visibleMeasures;
 let hinted = false;
 let view = 'practice';
 let demoIndex = -1;
@@ -50,16 +67,37 @@ function setFeedback(message, type = '') {
 }
 
 function updateRound() {
-  renderScore(byId('staff'), lesson, round.index, demoIndex);
-  byId('round-progress').textContent = `${round.index}/${round.events.length}`;
+  visibleMeasures = renderScore(byId('staff'), lesson, round.playable[round.index] ?? round.events.length, demoIndex, progress.showNoteNames, {
+    browseMeasure, overview, startEvent: round.startEvent,
+  });
+  const totalMeasures = lesson.bars.length;
+  const { first, end } = visibleMeasures;
+  const range = overview
+    ? `Toàn bài · ${totalMeasures} ô nhịp`
+    : `Ô ${first + 1}${end === first + 1 ? '' : `–${end}`} / ${totalMeasures}`;
+  if (byId('score-range').textContent !== range) byId('score-range').textContent = range;
+  byId('score-previous').disabled = overview || first === 0;
+  byId('score-next').disabled = overview || end === totalMeasures;
+  byId('score-overview').setAttribute('aria-pressed', String(overview));
+  byId('score-browsing').hidden = overview || browseMeasure == null;
+  byId('score-start').textContent = `Tập từ ô ${first + 1}`;
+  byId('round-progress').textContent = `${round.index}/${round.playable.length}`;
   const score = accuracy(round);
   byId('accuracy').textContent = score == null ? '—' : `${score}%`;
   byId('streak').textContent = round.streak;
   byId('hint').setAttribute('aria-pressed', String(hinted));
+  byId('note-names').setAttribute('aria-pressed', String(progress.showNoteNames));
+  byId('piano').classList.toggle('show-note-names', progress.showNoteNames);
+  const finished = round.playable.length > 0 && round.index === round.playable.length;
+  byId('result').hidden = !finished;
+  if (finished) {
+    byId('next').textContent = song ? 'Xem bản nhạc' : progress.lesson + 1 < lessons.length ? 'Bài tiếp theo' : 'Xem lộ trình';
+    byId('result-summary').textContent = `${score}% đúng lần đầu · Chuỗi tốt nhất ${round.bestStreak}`;
+  }
   const remaining = hinted ? remainingPitches(round) : [];
   byId('microphone-hint').hidden = inputMode !== 'microphone' || remaining.length === 0;
-  byId('microphone-hint').textContent = remaining.length ? `Phím cần bấm: ${remaining.map(pitchName).join(' và ')}` : '';
-  const demo = demoIndex < 0 ? [] : round.events[demoIndex].slice(1);
+  byId('microphone-hint').textContent = remaining.length ? `Phím cần bấm: ${remaining.map((pitch) => pitchName(pitch, lesson.spellings)).join(' và ')}` : '';
+  const demo = demoIndex < 0 ? [] : eventPitches(round.events[demoIndex]);
   for (const [pitch, key] of pianoKeys) {
     key.classList.toggle('hinted', remaining.includes(pitch));
     key.classList.toggle('playing', demo.includes(pitch));
@@ -81,6 +119,10 @@ function stopDemo() {
 function handlePitch(pitch, fromMicrophone = false) {
   if (demoIndex >= 0) stopDemo();
   if (progress.sound && !fromMicrophone) audio.play(pitch, .46);
+  if (browseMeasure != null && !overview) {
+    setFeedback('Chọn ô bắt đầu luyện hoặc quay về nốt đang tập.');
+    return;
+  }
   const outcome = playPitch(round, pitch);
   const key = fromMicrophone ? null : pianoKeys.get(pitch);
   const animation = outcome === 'wrong' ? 'miss' : 'hit';
@@ -91,20 +133,17 @@ function handlePitch(pitch, fromMicrophone = false) {
     key.flashTimer = setTimeout(() => key.classList.remove(animation), 230);
   }
   if (outcome === 'wrong') setFeedback('Thử lại nốt đang sáng trên khuông.', 'bad');
-  if (outcome === 'partial') setFeedback('Đúng một phím. Thêm phím ở khuông còn lại.', 'good');
+  if (outcome === 'partial') setFeedback('Đúng một phím. Thêm phím còn lại trong cột này.', 'good');
   if (outcome === 'correct') setFeedback('Đúng rồi! Nhìn sang cột kế tiếp.', 'good');
-  if (outcome === 'finished') {
+  if (outcome === 'finished' && round.startMeasure === 0 && (!song || lesson.stage === song.stage)) {
     const score = accuracy(round);
     const records = song ? progress.songScores : progress.completed;
     const recordId = song?.id ?? progress.lesson;
     records[recordId] = Math.max(score, records[recordId] ?? 0);
     rememberProgress();
     updateCourse();
-    byId('result').hidden = false;
-    byId('next').textContent = song ? 'Xem bản nhạc' : progress.lesson + 1 < lessons.length ? 'Bài tiếp theo' : 'Xem lộ trình';
-    byId('result-summary').textContent = `${score}% đúng lần đầu · Chuỗi tốt nhất ${round.bestStreak}`;
-    setFeedback('Bạn đã chơi hết các ô nhịp.', 'good');
   }
+  if (outcome === 'finished') setFeedback('Bạn đã chơi hết các ô nhịp.', 'good');
   updateRound();
 }
 
@@ -136,7 +175,7 @@ async function toggleMicrophone() {
       signal: request.signal,
       onPitch(pitch) {
         if (inputMode !== 'microphone' || demoIndex >= 0 || performance.now() < ignoreMicrophoneUntil) return;
-        byId('heard-note').textContent = `Mic nghe được: ${pitchName(pitch)}`;
+        byId('heard-note').textContent = `Mic nghe được: ${pitchName(pitch, lesson.spellings)}`;
         byId('heard-note').hidden = false;
         handlePitch(pitch, true);
       },
@@ -170,17 +209,22 @@ function updateInputMode(mode) {
   byId('keyboard-help').hidden = mode !== 'virtual';
   byId('microphone-panel').hidden = mode !== 'microphone';
   byId('exercise').classList.toggle('mic-mode', mode === 'microphone');
-  setFeedback(round.index === round.events.length ? 'Bạn đã chơi hết các ô nhịp.' : modeFeedback());
+  setFeedback(round.index === round.playable.length ? 'Bạn đã chơi hết các ô nhịp.' : modeFeedback());
   updateRound();
 }
 
 function buildPiano() {
   const piano = byId('piano');
-  const keys = keyboardFor(lesson.stage);
+  const keys = keyboardFor(lesson.stage, lesson.keyboardRange);
   piano.replaceChildren();
   pianoKeys = new Map();
   shortcuts = new Map();
-  const groups = lesson.stage === 2
+  const groups = lesson.keyboardRange && keys.filter(({ shortcut }) => shortcut).length > 8
+    ? [...new Set(keys.map(({ pitch }) => Math.floor(pitch / 12)))].map((octave) => ({
+        name: `Quãng ${octave - 1}`,
+        keys: keys.filter(({ pitch }) => Math.floor(pitch / 12) === octave),
+      }))
+    : lesson.stage === 2
     ? [
         { name: stages[1].name, keys: keys.filter(({ pitch }) => pitch < 60) },
         { name: stages[0].name, keys: keys.filter(({ pitch }) => pitch >= 60) },
@@ -204,16 +248,26 @@ function buildPiano() {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = shortcut ? 'key' : 'key black';
-      button.setAttribute('aria-label', shortcut ? `${pitchName(pitch)}, phím ${shortcut}` : pitchName(pitch));
+      const name = pitchName(pitch, lesson.spellings);
+      button.setAttribute('aria-label', shortcut ? `${name}, phím ${shortcut}` : name);
+      const labels = document.createElement('span');
+      labels.className = 'key-labels';
+      labels.setAttribute('aria-hidden', 'true');
+      const noteName = document.createElement('span');
+      noteName.className = 'key-note-name';
+      noteName.textContent = pitchClassName(pitch, lesson.spellings);
+      labels.append(noteName);
       if (shortcut) {
         const label = document.createElement('span');
+        label.className = 'key-shortcut';
         label.textContent = shortcut;
-        button.append(label);
+        labels.append(label);
         shortcuts.set(shortcut.toLowerCase(), pitch);
         whiteCount += 1;
       } else {
         button.style.setProperty('--position', whiteCount);
       }
+      button.append(labels);
       button.addEventListener('click', () => handlePitch(pitch));
       pianoKeys.set(pitch, button);
       row.append(button);
@@ -225,37 +279,59 @@ function buildPiano() {
 
 function selectLesson(index) {
   song = null;
+  handRounds.clear();
+  browseMeasure = null;
+  overview = false;
   progress.lesson = index;
   rememberProgress();
   loadScore(lessons[index]);
 }
 
 function selectSong(item) {
-  song = item;
   switchView('practice');
-  loadScore(item);
-  byId('lesson-title').scrollIntoView({ block: 'nearest' });
+  if (song?.id !== item.id || song.revision !== item.revision) {
+    song = item;
+    hands = availableHands(item);
+    handRounds.clear();
+    browseMeasure = null;
+    overview = false;
+    hinted = false;
+    loadScore(item);
+  }
+  byId('practice-heading').scrollIntoView({ block: 'nearest' });
 }
 
-function loadScore(score) {
+function loadScore(score, nextRound = createRound(score)) {
   stopDemo();
   byId('heard-note').hidden = true;
   lesson = score;
-  round = createRound(lesson);
-  hinted = false;
+  round = nextRound;
+  if (song) handRounds.set(lesson.stage, round);
+  else hinted = false;
   const [title, tip] = lesson.tip;
-  byId('lesson-number').textContent = song ? `${song.composer} · ${song.level}` : `BÀI ${progress.lesson + 1} / ${lessons.length}`;
-  byId('lesson-title').textContent = lesson.title;
+  byId('practice-context').textContent = song ? 'ĐANG LUYỆN BẢN NHẠC' : 'PHÒNG TẬP';
+  byId('practice-heading').textContent = song?.title ?? 'Luyện đọc sheet';
+  byId('practice-subtitle').textContent = song
+    ? `${song.composer} · ${song.level}`
+    : 'Nhìn vị trí nốt trên khuông, tìm phím ngay dưới tay.';
+  byId('lesson-number').textContent = song ? '' : `BÀI ${progress.lesson + 1} / ${lessons.length}`;
+  byId('lesson-number').hidden = Boolean(song);
+  byId('lesson-title').textContent = song ? stages[lesson.stage].name : lesson.title;
   byId('lesson-description').textContent = lesson.description;
+  byId('view-score-image').hidden = !lesson.photo;
   byId('tip-title').textContent = title;
   byId('tip-text').textContent = tip;
-  byId('result').hidden = true;
-  byId('microphone-help').textContent = lesson.stage === 2
+  const hasChords = round.events.some((event) => eventPitches(event).length > 1);
+  byId('microphone-help').textContent = hasChords
     ? 'Chơi lần lượt từng nốt trong cùng cột, nhấc phím trước khi chơi nốt tiếp theo. Âm thanh được xử lý trên thiết bị.'
     : 'Đặt thiết bị gần đàn và chơi từng nốt. Âm thanh được xử lý trên thiết bị.';
-  setFeedback(modeFeedback());
+  setFeedback(round.index === round.playable.length ? 'Bạn đã chơi hết các ô nhịp.' : modeFeedback());
   for (const [stageIndex, button] of [...byId('stages').children].entries()) {
-    button.setAttribute('aria-pressed', String(!song && stageIndex === lesson.stage));
+    button.setAttribute('aria-pressed', String(stageIndex === lesson.stage));
+    button.disabled = Boolean(song && !hands[stageIndex]);
+    const caption = button.querySelector('small');
+    caption.hidden = Boolean(song && hands[stageIndex]);
+    caption.textContent = song ? 'Không có phần này' : stages[stageIndex].weeks;
   }
   buildPiano();
   updateRound();
@@ -317,13 +393,16 @@ function renderSongs() {
     play.textContent = 'Luyện bản này';
     play.setAttribute('aria-label', `Luyện ${item.title}`);
     play.addEventListener('click', () => selectSong(item));
-    const source = document.createElement('a');
-    source.href = item.source.url;
-    source.textContent = 'Nguồn bản nhạc';
-    source.setAttribute('aria-label', item.source.name);
-    source.target = '_blank';
-    source.rel = 'noopener noreferrer';
-    actions.append(play, source);
+    actions.append(play);
+    if (item.source.url) {
+      const source = document.createElement('a');
+      source.href = item.source.url;
+      source.textContent = 'Nguồn bản nhạc';
+      source.setAttribute('aria-label', item.source.name);
+      source.target = '_blank';
+      source.rel = 'noopener noreferrer';
+      actions.append(source);
+    }
     card.append(title, meta, description, actions);
     list.append(card);
   }
@@ -341,7 +420,10 @@ function switchView(name) {
     else button.removeAttribute('aria-current');
   }
   if (view === 'roadmap') renderRoadmap();
-  else if (view === 'songs') renderSongs();
+  else if (view === 'songs') {
+    renderSongs();
+    photoLibrary.refresh();
+  }
   else updateRound();
 }
 
@@ -366,7 +448,11 @@ for (const [index, stage] of stages.entries()) {
   text.append(label, weeks);
   button.append(icon, text);
   button.addEventListener('click', () => {
-    if (!song && lesson.stage === index) return;
+    if (lesson.stage === index) return;
+    if (song) {
+      if (hands[index]) loadScore(scoreForHand(song, index), handRounds.get(index));
+      return;
+    }
     const entries = lessons.map((item, id) => ({ item, id })).filter(({ item }) => item.stage === index);
     const target = entries.find(({ id }) => progress.completed[id] == null) ?? entries[0];
     selectLesson(target.id);
@@ -381,6 +467,11 @@ for (const button of document.querySelectorAll('[data-mode]')) {
   button.addEventListener('click', () => updateInputMode(button.dataset.mode));
 }
 byId('microphone-toggle').addEventListener('click', () => toggleMicrophone());
+byId('view-score-image').addEventListener('click', () => {
+  stopDemo();
+  stopMicrophone();
+  if (lesson.photo) photoLibrary.preview(lesson);
+});
 byId('rotate').addEventListener('click', async () => {
   const status = byId('rotation-status');
   if (document.fullscreenElement) {
@@ -411,7 +502,51 @@ byId('hint').addEventListener('click', () => {
   hinted = !hinted;
   updateRound();
 });
-byId('reset').addEventListener('click', () => loadScore(lesson));
+byId('note-names').addEventListener('click', () => {
+  progress.showNoteNames = !progress.showNoteNames;
+  rememberProgress();
+  updateRound();
+});
+for (const tempo of demoTempos) {
+  const option = document.createElement('option');
+  option.value = String(tempo);
+  option.textContent = `${tempo} BPM`;
+  option.selected = tempo === progress.demoTempo;
+  byId('demo-tempo').append(option);
+}
+byId('demo-tempo').addEventListener('change', (event) => {
+  progress.demoTempo = Number(event.currentTarget.value);
+  rememberProgress();
+});
+function browseScore(measure) {
+  stopDemo();
+  browseMeasure = measure;
+  updateRound();
+}
+
+byId('score-previous').addEventListener('click', () => browseScore(Math.max(0, visibleMeasures.first - 1)));
+byId('score-next').addEventListener('click', () => browseScore(visibleMeasures.end));
+byId('score-resume').addEventListener('click', () => {
+  browseScore(null);
+  setFeedback(round.index === round.playable.length ? 'Bạn đã chơi hết các ô nhịp.' : modeFeedback());
+});
+byId('score-overview').addEventListener('click', () => {
+  overview = !overview;
+  updateRound();
+});
+byId('score-start').addEventListener('click', () => {
+  const nextRound = createRound(lesson, visibleMeasures.first);
+  if (nextRound.playable.length === 0) {
+    setFeedback('Phần tay đang chọn hết nốt để luyện từ ô này.');
+    return;
+  }
+  browseMeasure = null;
+  loadScore(lesson, nextRound);
+});
+byId('reset').addEventListener('click', () => {
+  browseMeasure = null;
+  loadScore(lesson, createRound(lesson, round.startMeasure));
+});
 byId('next').addEventListener('click', () => {
   if (song) switchView('songs');
   else if (progress.lesson + 1 < lessons.length) selectLesson(progress.lesson + 1);
@@ -425,7 +560,6 @@ byId('listen').addEventListener('click', () => {
   }
   byId('listen').textContent = '■ Dừng mẫu';
   byId('listen').setAttribute('aria-pressed', 'true');
-  const beatMs = 660;
   function demoStep(index) {
     if (index === round.events.length) {
       stopDemo();
@@ -433,19 +567,25 @@ byId('listen').addEventListener('click', () => {
       return;
     }
     demoIndex = index;
-    const [beats, ...pitches] = round.events[index];
-    if (progress.sound) {
-      for (const pitch of pitches) {
-        if (pitch != null) audio.play(pitch, beats * beatMs / 1000 * .84);
+    const beatMs = 60_000 / progress.demoTempo;
+    const event = round.events[index];
+    const [beats, , , notation] = event;
+    if (progress.sound && !notation?.tie) {
+      let heldBeats = beats;
+      for (let i = index + 1; round.events[i]?.[3]?.tie; i += 1) heldBeats += round.events[i][0];
+      for (const pitch of eventPitches(event)) {
+        audio.play(pitch, heldBeats * beatMs / 1000 * (notation?.staccato ? .5 : .9));
       }
     }
     updateRound();
     demoTimer = setTimeout(() => demoStep(index + 1), beats * beatMs);
   }
-  demoStep(0);
+  const sampleStart = browseMeasure == null ? round.startEvent : eventOffset(lesson, visibleMeasures.first);
+  browseMeasure = null;
+  demoStep(sampleStart);
 });
 document.addEventListener('keydown', (event) => {
-  if (view !== 'practice' || inputMode !== 'virtual' || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (view !== 'practice' || inputMode !== 'virtual' || byId('photo-dialog').open || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
   const pitch = shortcuts.get(event.key.toLowerCase());
   if (pitch == null) return;
   event.preventDefault();

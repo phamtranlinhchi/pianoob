@@ -1,4 +1,50 @@
+const short = { staccato: true };
+const tied = { tie: true };
+
+function openingBar(first, pickup, tiedPitch, last) {
+  return [
+    [1, first, null, short], [1, first, null, short], [.75, pickup],
+    [.25, tiedPitch], [.5, tiedPitch, null, tied], [.5, last],
+  ];
+}
+
+function riffBar(pitches) {
+  const beats = [.5, .5, .5, .25, .25, .25, .25, .5, .5, .5];
+  return pitches.map((pitch, index) => [beats[index], pitch, null, [2, 8, 9].includes(index) ? short : undefined]);
+}
+
+const opening = [
+  openingBar([68, 72], [68, 72], [70, 74], [72, 75]),
+  openingBar([70, 74], [70, 74], [72, 75], [70, 74, 77]),
+  openingBar([70, 75, 79], [70, 79], [70, 82], [70, 79]),
+  openingBar([67, 75], [67, 75], [67, 79], 75),
+];
+
 export const songs = [
+  {
+    id: 'another-day-of-sun',
+    title: 'Another Day of Sun',
+    composer: 'Justin Hurwitz',
+    level: 'Trung cấp',
+    stage: 0,
+    keyboardRange: [55, 82],
+    keySignature: ['B♭', 'E♭', 'A♭'],
+    spellings: { 56: 'A♭', 58: 'B♭', 63: 'E♭', 68: 'A♭', 70: 'B♭', 75: 'E♭', 80: 'A♭', 82: 'B♭' },
+    description: 'Tập tay phải theo 16 ô nhịp trong ảnh bạn gửi. Hai nốt đầu A♭4 và C5 được bấm cùng lúc.',
+    tip: ['Tìm hai phím trước khi bấm', 'Đặt tay phải lên A♭4 và C5. Khi có dấu nối, giữ nốt đang vang rồi đọc tiếp, không bấm lại ở đầu dấu nối.'],
+    source: { name: 'Ảnh sheet do bạn cung cấp' },
+    bars: [
+      ...opening, ...opening,
+      riffBar([56, 60, 63, 63, 56, null, 56, 60, 63, 63]),
+      riffBar([58, 62, 65, 65, 58, null, 62, 65, 70, 68]),
+      riffBar([67, 63, 60, 60, 67, null, 67, 63, 60, 60]),
+      riffBar([62, 58, 55, 55, 62, null, 62, 58, 55, 55]),
+      riffBar([[56,68], [60,72], [63,75], [63,75], [56,68], null, [56,68], [60,72], [63,75], [63,75]]),
+      riffBar([[58,70], [62,74], [65,77], [65,77], [58,70], null, [62,74], [65,77], [70,82], [68,80]]),
+      riffBar([[67,79], [63,75], [60,72], [60,72], [67,79], null, [67,79], [63,75], [60,72], [60,72]]),
+      riffBar([[62,74], [58,70], [55,67], [55,67], [62,74], null, [62,74], [58,70], [55,67], [55,67]]),
+    ],
+  },
   {
     id: 'twinkle',
     title: 'Twinkle, Twinkle, Little Star',

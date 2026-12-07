@@ -1,4 +1,5 @@
 const key = 'pianoob-progress-v1';
+export const demoTempos = [40, 55, 75, 90];
 
 export function decodeProgress(raw, lessonCount) {
   let value;
@@ -13,7 +14,11 @@ export function decodeProgress(raw, lessonCount) {
   );
   const completed = collectScores(value?.completed, (id) => /^(0|[1-9]\d*)$/.test(id) && Number(id) < lessonCount);
   const songScores = collectScores(value?.songScores, (id) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id));
-  return { lesson, completed, songScores, sound: value?.sound !== false };
+  return {
+    lesson, completed, songScores, sound: value?.sound !== false,
+    showNoteNames: value?.showNoteNames === true,
+    demoTempo: demoTempos.includes(value?.demoTempo) ? value.demoTempo : 55,
+  };
 }
 
 export function readProgress(storage, lessonCount) {

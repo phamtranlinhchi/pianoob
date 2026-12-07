@@ -1,0 +1,12 @@
+{{- if .Values.cloudflared.enabled }}
+The Cloudflare Quick Tunnel creates a public HTTPS URL after its pod connects.
+Print the current URL with:
+
+  kubectl -n {{ .Release.Namespace }} logs deploy/{{ printf "%s-cloudflared" .Release.Name | trunc 63 | trimSuffix "-" }} | grep -m1 -oE 'https://[a-z0-9-]+\.trycloudflare\.com'
+
+The URL can change when cloudflared restarts.
+{{- else }}
+Open Pianoob via:
+
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ .Release.Name }} 8080:{{ .Values.service.port }}
+{{- end }}

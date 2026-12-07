@@ -1,9 +1,15 @@
+{{- if gt (int .Values.replicaCount) 1 }}
+{{- fail "Pianoob uses a single SQLite volume and supports one app replica." }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ .Release.Name }}
 spec:
   replicas: {{ .Values.replicaCount }}
+  strategy:
+    type: Recreate
+    rollingUpdate: null
   selector:
     matchLabels:
       app.kubernetes.io/name: {{ .Chart.Name }}
@@ -14,6 +20,11 @@ spec:
         app.kubernetes.io/name: {{ .Chart.Name }}
         app.kubernetes.io/instance: {{ .Release.Name }}
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -22,6 +33,21 @@ spec:
         - name: pianoob
           image: {{ printf "%s:%s" .Values.image.repository (default .Chart.AppVersion .Values.image.tag) | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: PIANOOB_AUTH_DB
+              value: /data/accounts.sqlite
+            - name: PIANOOB_ADMIN_USERNAME
+              value: {{ .Values.auth.adminUsername | quote }}
+            - name: PIANOOB_ADMIN_PASSWORD_HASH
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "auth.existingSecret is required" .Values.auth.existingSecret | quote }}
+                  key: {{ .Values.auth.passwordHashKey | quote }}
+            - name: PIANOOB_ADMIN_ALLOW_REMOTE
+              value: {{ .Values.auth.adminAllowRemote | quote }}
+          volumeMounts:
+            - name: accounts
+              mountPath: /data
           ports:
             - name: http
               containerPort: 8080
@@ -37,5 +63,10 @@ spec:
             runAsNonRoot: true
             runAsUser: 1000
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
+      volumes:
+        - name: accounts
+          persistentVolumeClaim:
+            claimName: {{ default (printf "%s-accounts" .Release.Name) .Values.persistence.existingClaim | quote }}

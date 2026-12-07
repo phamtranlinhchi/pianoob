@@ -1,6 +1,13 @@
-export function createRound(lesson) {
+import { eventOffset, eventPitches } from './score.mjs';
+
+export function createRound(lesson, startMeasure = 0) {
+  const events = lesson.bars.flat();
+  const startEvent = eventOffset(lesson, startMeasure);
   return {
-    events: lesson.bars.flat(),
+    events,
+    startMeasure,
+    startEvent,
+    playable: events.flatMap((event, index) => index >= startEvent && eventPitches(event).length && !event[3]?.tie ? [index] : []),
     index: 0,
     accepted: [],
     missed: false,
@@ -12,12 +19,12 @@ export function createRound(lesson) {
 }
 
 export function remainingPitches(round) {
-  const event = round.events[round.index];
-  return event ? event.slice(1).filter((pitch) => pitch != null && !round.accepted.includes(pitch)) : [];
+  const event = round.events[round.playable[round.index]];
+  return event ? eventPitches(event).filter((pitch) => !round.accepted.includes(pitch)) : [];
 }
 
 export function playPitch(round, pitch) {
-  if (round.index === round.events.length || round.accepted.includes(pitch)) return 'ignored';
+  if (round.index === round.playable.length || round.accepted.includes(pitch)) return 'ignored';
   const remaining = remainingPitches(round);
   if (!remaining.includes(pitch)) {
     round.missed = true;
@@ -37,7 +44,7 @@ export function playPitch(round, pitch) {
   round.index += 1;
   round.accepted = [];
   round.missed = false;
-  return round.index === round.events.length ? 'finished' : 'correct';
+  return round.index === round.playable.length ? 'finished' : 'correct';
 }
 
 export function accuracy(round) {

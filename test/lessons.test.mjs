@@ -26,7 +26,7 @@ test('all stages have playable four-beat measures and unique shortcuts', () => {
 });
 
 test('pitch names use the correct octave and name the black keys', () => {
-  assert.equal(pitchName(48), 'Đô 3');
-  assert.equal(pitchName(60), 'Đô 4');
-  assert.equal(pitchName(61), 'Đô thăng 4');
+  assert.equal(pitchName(48), 'C3');
+  assert.equal(pitchName(60), 'C4');
+  assert.equal(pitchName(61), 'C♯4');
 });
