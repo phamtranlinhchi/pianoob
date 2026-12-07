@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10111b">
+  <title>Pianoob — Phòng tập piano</title>
+  <meta name="description" content="Tập nhìn khuông nhạc và đánh piano trực tiếp, từ tay phải tới hai tay.">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="#practice" aria-label="Pianoob, về phòng tập"><span class="brand-icon" aria-hidden="true">♫</span> pianoob<span class="brand-dot">.</span></a>
+      <nav aria-label="Điều hướng">
+        <button type="button" class="nav-button selected" data-view="practice"><span aria-hidden="true">♫</span> Phòng tập</button>
+        <button type="button" class="nav-button" data-view="roadmap"><span aria-hidden="true">☷</span> Lộ trình</button>
+        <button type="button" class="nav-button" data-view="songs"><span aria-hidden="true">♬</span> Bản nhạc</button>
+      </nav>
+      <section class="sidebar-progress" aria-label="Tiến độ">
+        <span class="eyebrow">TIẾN ĐỘ CỦA BẠN</span>
+        <strong id="completed-count">0/12 bài</strong>
+        <progress id="course-progress" value="0" max="12"></progress>
+        <small>Lưu trên trình duyệt này</small>
+      </section>
+    </aside>
+
+    <main>
+      <section id="practice" class="view" aria-labelledby="practice-heading">
+        <header class="page-heading">
+          <div><p class="eyebrow violet">PHÒNG TẬP</p><h1 id="practice-heading">Luyện đọc sheet</h1><p>Nhìn vị trí nốt trên khuông, tìm phím ngay dưới tay.</p></div>
+          <div class="heading-actions">
+            <button type="button" id="sound" class="quiet" aria-pressed="true">Âm thanh bật</button>
+            <button type="button" id="rotate" class="quiet rotate-control" aria-describedby="rotation-status">Xoay màn hình</button>
+          </div>
+        </header>
+        <p id="rotation-status" class="rotation-status" role="status" hidden></p>
+
+        <div class="input-modes" role="group" aria-label="Cách luyện tập">
+          <button type="button" class="quiet" data-mode="virtual" aria-pressed="true">Luyện chay</button>
+          <button type="button" class="quiet" data-mode="microphone" aria-pressed="false">Luyện với đàn</button>
+        </div>
+        <div id="stages" class="stages" aria-label="Chọn tay luyện tập"></div>
+        <div class="workspace">
+          <article id="exercise" class="card exercise">
+            <header class="card-heading">
+              <div><p id="lesson-number" class="eyebrow violet"></p><h2 id="lesson-title"></h2></div>
+              <button type="button" id="listen" class="quiet"><span aria-hidden="true">▷</span> Nghe mẫu</button>
+            </header>
+            <p id="lesson-description" class="exercise-description"></p>
+            <div id="staff" class="staff"></div>
+            <div class="staff-footer">
+              <p id="feedback" role="status" aria-live="polite"></p>
+              <button type="button" id="hint" class="quiet" aria-pressed="false">Gợi ý phím</button>
+            </div>
+            <div class="practice-input">
+              <div id="piano" class="piano" role="group" aria-label="Bàn phím piano"></div>
+              <p id="keyboard-help" class="keyboard-help"><span class="touch-help">Chạm vào phím piano.</span> <span class="typing-help">Dùng các chữ trên phím trắng để chơi bằng bàn phím máy tính.</span></p>
+              <section id="microphone-panel" class="microphone-panel" aria-label="Mic đàn thật" hidden>
+                <div class="mic-heading">
+                  <div>
+                    <strong id="microphone-status" role="status">Mic đang tắt</strong>
+                    <p id="microphone-help">Đặt thiết bị gần đàn và chơi từng nốt. Âm thanh được xử lý trên thiết bị.</p>
+                  </div>
+                  <button type="button" id="microphone-toggle" class="primary">Bật mic</button>
+                </div>
+                <p id="microphone-hint" class="microphone-hint" hidden></p>
+                <p id="heard-note" class="heard-note" hidden></p>
+              </section>
+            </div>
+            <div id="result" class="result" hidden>
+              <div><strong>Hết đoạn!</strong><p id="result-summary"></p></div>
+              <button type="button" id="next" class="primary">Bài tiếp theo</button>
+            </div>
+          </article>
+
+          <aside class="practice-details">
+            <section class="card stats" aria-label="Kết quả lượt tập">
+              <h2>Lượt tập này</h2>
+              <dl>
+                <div><dt>Tiến độ</dt><dd id="round-progress">0/8</dd></div>
+                <div><dt>Đúng lần đầu</dt><dd id="accuracy">—</dd></div>
+                <div><dt>Chuỗi đúng</dt><dd id="streak">0</dd></div>
+              </dl>
+              <button type="button" id="reset" class="quiet">↻ Tập lại</button>
+            </section>
+            <section class="card tip">
+              <span class="eyebrow">MẸO NHÌN KHUÔNG</span>
+              <h2 id="tip-title"></h2>
+              <p id="tip-text"></p>
+            </section>
+          </aside>
+        </div>
+      </section>
+
+      <section id="roadmap" class="view" aria-labelledby="roadmap-heading" hidden>
+        <header class="page-heading">
+          <div><p class="eyebrow violet">LỘ TRÌNH</p><h1 id="roadmap-heading">Từng bước đọc và chơi</h1><p>Gợi ý 10–15 phút mỗi buổi. Tập lại một đoạn cho đến khi tay tìm phím tự nhiên.</p></div>
+        </header>
+        <p id="roadmap-progress" class="roadmap-progress"></p>
+        <div id="lesson-list" class="lesson-list"></div>
+      </section>
+      <section id="songs" class="view" aria-labelledby="songs-heading" hidden>
+        <header class="page-heading">
+          <div><h1 id="songs-heading">Bản nhạc</h1><p>Chọn bản chuyển soạn ngắn để luyện sau các bài đọc khuông.</p></div>
+        </header>
+        <div id="song-list" class="song-list"></div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
