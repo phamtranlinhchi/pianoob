@@ -16,7 +16,7 @@ function noteFrame(pitch, rate) {
 test('pitch detection recognizes piano-range fundamentals despite strong upper harmonics', () => {
   for (const rate of [44_100, 48_000]) {
     const detect = createPitchDetector(rate, frameSize);
-    for (const pitch of [48, 49, 50, 55, 60, 62, 64, 65, 67, 72]) {
+    for (const pitch of [31, 32, 34, 36, 39, 43, 48, 49, 50, 55, 60, 62, 64, 65, 67, 72, 82]) {
       assert.equal(detect(noteFrame(pitch, rate)).pitch, pitch, `pitch ${pitch} at ${rate} Hz`);
     }
   }

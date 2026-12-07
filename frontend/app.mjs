@@ -6,7 +6,7 @@ import { requestLandscape } from './orientation.mjs';
 import { mountPhotoLibrary } from './photos.mjs';
 import { accuracy, createRound, playPitch, remainingPitches } from '../shared/practice.mjs';
 import { demoTempos, readProgress, saveProgress } from '../shared/progress.mjs';
-import { availableHands, eventOffset, eventPitches, scoreForHand } from '../shared/score.mjs';
+import { availableHands, eventAttacks, eventOffset, eventPitches, eventSounds, handPitches, measureOfEvent, scoreForHand } from '../shared/score.mjs';
 import { songs } from '../shared/songs.mjs';
 
 const byId = (id) => document.getElementById(id);
@@ -28,6 +28,7 @@ try {
   storage = null;
 }
 const progress = readProgress(storage, lessons.length);
+const touchKeyboard = window.navigator?.maxTouchPoints > 0 || Boolean(window.matchMedia?.('(pointer: coarse)')?.matches);
 let lesson = lessons[progress.lesson];
 let song = null;
 let hands = [];
@@ -41,6 +42,7 @@ let view = 'practice';
 let demoIndex = -1;
 let demoTimer;
 let pianoKeys = new Map();
+let pianoMeasure = null;
 let shortcuts = new Map();
 let inputMode = 'virtual';
 let micRequest = null;
@@ -66,8 +68,29 @@ function setFeedback(message, type = '') {
   feedback.className = type;
 }
 
+function updateKeyLabels() {
+  const showLabels = progress.showKeyLabels ?? !touchKeyboard;
+  byId('key-labels').setAttribute('aria-pressed', String(showLabels));
+  const piano = byId('piano');
+  piano.classList.toggle('show-key-labels', showLabels);
+  piano.classList.toggle('touch-keyboard', touchKeyboard);
+  const help = byId('keyboard-help');
+  help.hidden = !touchKeyboard && !showLabels;
+  help.textContent = touchKeyboard
+    ? 'Chạm vào phím piano.'
+    : 'Dùng các chữ nhỏ trên phím trắng để chơi bằng bàn phím máy tính.';
+}
+
 function updateRound() {
-  visibleMeasures = renderScore(byId('staff'), lesson, round.playable[round.index] ?? round.events.length, demoIndex, progress.showNoteNames, {
+  const activeEvent = round.playable[round.index] ?? round.events.length;
+  if (lesson.keyboardPerMeasure) {
+    const measure = measureOfEvent(lesson, demoIndex >= 0 ? demoIndex : activeEvent);
+    if (measure !== pianoMeasure) {
+      pianoMeasure = measure;
+      buildPiano(measure);
+    }
+  }
+  visibleMeasures = renderScore(byId('staff'), lesson, activeEvent, demoIndex, progress.showNoteNames, {
     browseMeasure, overview, startEvent: round.startEvent,
   });
   const totalMeasures = lesson.bars.length;
@@ -87,7 +110,6 @@ function updateRound() {
   byId('streak').textContent = round.streak;
   byId('hint').setAttribute('aria-pressed', String(hinted));
   byId('note-names').setAttribute('aria-pressed', String(progress.showNoteNames));
-  byId('piano').classList.toggle('show-note-names', progress.showNoteNames);
   const finished = round.playable.length > 0 && round.index === round.playable.length;
   byId('result').hidden = !finished;
   if (finished) {
@@ -138,7 +160,7 @@ function handlePitch(pitch, fromMicrophone = false) {
   if (outcome === 'finished' && round.startMeasure === 0 && (!song || lesson.stage === song.stage)) {
     const score = accuracy(round);
     const records = song ? progress.songScores : progress.completed;
-    const recordId = song?.id ?? progress.lesson;
+    const recordId = song?.scoreId ?? song?.id ?? progress.lesson;
     records[recordId] = Math.max(score, records[recordId] ?? 0);
     rememberProgress();
     updateCourse();
@@ -206,37 +228,53 @@ function updateInputMode(mode) {
     button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
   }
   byId('piano').hidden = mode !== 'virtual';
-  byId('keyboard-help').hidden = mode !== 'virtual';
+  byId('keyboard-controls').hidden = mode !== 'virtual';
   byId('microphone-panel').hidden = mode !== 'microphone';
   byId('exercise').classList.toggle('mic-mode', mode === 'microphone');
   setFeedback(round.index === round.playable.length ? 'Bạn đã chơi hết các ô nhịp.' : modeFeedback());
   updateRound();
 }
 
-function buildPiano() {
-  const piano = byId('piano');
+function octaveGroups(name, keys) {
+  if (keys.filter(({ black }) => !black).length <= 8) return [{ name, keys }];
+  return [...new Set(keys.map(({ pitch }) => Math.floor(pitch / 12)))].map((octave) => ({
+    name: `${name} · Quãng ${octave - 1}`,
+    keys: keys.filter(({ pitch }) => Math.floor(pitch / 12) === octave),
+  }));
+}
+
+function pianoGroups(measure) {
+  if (lesson.keyboardPerMeasure) {
+    let firstShortcut = 0;
+    return (lesson.stage === 2 ? [1, 0] : [lesson.stage]).flatMap((hand) => {
+      const pitches = lesson.bars[measure].flatMap((event) => handPitches(event[hand + 1]));
+      if (!pitches.length) return [];
+      const keys = keyboardFor(hand, [Math.min(...pitches) - 2, Math.max(...pitches) + 2], firstShortcut);
+      firstShortcut += keys.filter(({ black }) => !black).length;
+      return octaveGroups(stages[hand].name, keys);
+    });
+  }
   const keys = keyboardFor(lesson.stage, lesson.keyboardRange);
+  if (lesson.stage === 2) return [
+    { name: stages[1].name, keys: keys.filter(({ pitch }) => pitch < 60) },
+    { name: stages[0].name, keys: keys.filter(({ pitch }) => pitch >= 60) },
+  ];
+  return octaveGroups(stages[lesson.stage].name, keys);
+}
+
+function buildPiano(measure) {
+  const piano = byId('piano');
   piano.replaceChildren();
   pianoKeys = new Map();
   shortcuts = new Map();
-  const groups = lesson.keyboardRange && keys.filter(({ shortcut }) => shortcut).length > 8
-    ? [...new Set(keys.map(({ pitch }) => Math.floor(pitch / 12)))].map((octave) => ({
-        name: `Quãng ${octave - 1}`,
-        keys: keys.filter(({ pitch }) => Math.floor(pitch / 12) === octave),
-      }))
-    : lesson.stage === 2
-    ? [
-        { name: stages[1].name, keys: keys.filter(({ pitch }) => pitch < 60) },
-        { name: stages[0].name, keys: keys.filter(({ pitch }) => pitch >= 60) },
-      ]
-    : [{ name: stages[lesson.stage].name, keys }];
-  piano.classList.toggle('piano-split', groups.length === 2);
+  const groups = pianoGroups(measure);
+  piano.classList.toggle('piano-split', groups.length > 1);
   for (const group of groups) {
     const section = document.createElement('div');
     section.className = 'piano-section';
     section.setAttribute('role', 'group');
     section.setAttribute('aria-label', group.name);
-    section.style.setProperty('--white-count', group.keys.filter(({ shortcut }) => shortcut).length);
+    section.style.setProperty('--white-count', group.keys.filter(({ black }) => !black).length);
     const caption = document.createElement('span');
     caption.className = 'piano-caption';
     caption.setAttribute('aria-hidden', 'true');
@@ -244,10 +282,10 @@ function buildPiano() {
     const row = document.createElement('div');
     row.className = 'piano-keys';
     let whiteCount = 0;
-    for (const { pitch, shortcut } of group.keys) {
+    for (const { pitch, shortcut, black } of group.keys) {
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = shortcut ? 'key' : 'key black';
+      button.className = black ? 'key black' : 'key';
       const name = pitchName(pitch, lesson.spellings);
       button.setAttribute('aria-label', shortcut ? `${name}, phím ${shortcut}` : name);
       const labels = document.createElement('span');
@@ -263,10 +301,9 @@ function buildPiano() {
         label.textContent = shortcut;
         labels.append(label);
         shortcuts.set(shortcut.toLowerCase(), pitch);
-        whiteCount += 1;
-      } else {
-        button.style.setProperty('--position', whiteCount);
       }
+      if (black) button.style.setProperty('--position', whiteCount);
+      else whiteCount += 1;
       button.append(labels);
       button.addEventListener('click', () => handlePitch(pitch));
       pianoKeys.set(pitch, button);
@@ -321,7 +358,7 @@ function loadScore(score, nextRound = createRound(score)) {
   byId('view-score-image').hidden = !lesson.photo;
   byId('tip-title').textContent = title;
   byId('tip-text').textContent = tip;
-  const hasChords = round.events.some((event) => eventPitches(event).length > 1);
+  const hasChords = round.events.some((event) => eventAttacks(event).length > 1);
   byId('microphone-help').textContent = hasChords
     ? 'Chơi lần lượt từng nốt trong cùng cột, nhấc phím trước khi chơi nốt tiếp theo. Âm thanh được xử lý trên thiết bị.'
     : 'Đặt thiết bị gần đàn và chơi từng nốt. Âm thanh được xử lý trên thiết bị.';
@@ -333,7 +370,8 @@ function loadScore(score, nextRound = createRound(score)) {
     caption.hidden = Boolean(song && hands[stageIndex]);
     caption.textContent = song ? 'Không có phần này' : stages[stageIndex].weeks;
   }
-  buildPiano();
+  pianoMeasure = null;
+  if (!lesson.keyboardPerMeasure) buildPiano();
   updateRound();
 }
 
@@ -381,8 +419,10 @@ function renderSongs() {
     title.textContent = item.title;
     const meta = document.createElement('p');
     meta.className = 'song-meta';
-    const best = progress.songScores[item.id];
-    meta.textContent = `${item.composer} · ${item.level}${best == null ? '' : ` · Tốt nhất ${best}%`}`;
+    const best = progress.songScores[item.scoreId ?? item.id];
+    const parts = availableHands(item);
+    const part = parts[2] ? 'Hai tay' : parts[0] ? 'Tay phải' : 'Tay trái';
+    meta.textContent = `${item.composer} · ${item.level} · ${part}${best == null ? '' : ` · Tốt nhất ${best}%`}`;
     const description = document.createElement('p');
     description.textContent = item.description;
     const actions = document.createElement('div');
@@ -507,6 +547,11 @@ byId('note-names').addEventListener('click', () => {
   rememberProgress();
   updateRound();
 });
+byId('key-labels').addEventListener('click', () => {
+  progress.showKeyLabels = !(progress.showKeyLabels ?? !touchKeyboard);
+  rememberProgress();
+  updateKeyLabels();
+});
 for (const tempo of demoTempos) {
   const option = document.createElement('option');
   option.value = String(tempo);
@@ -569,12 +614,10 @@ byId('listen').addEventListener('click', () => {
     demoIndex = index;
     const beatMs = 60_000 / progress.demoTempo;
     const event = round.events[index];
-    const [beats, , , notation] = event;
-    if (progress.sound && !notation?.tie) {
-      let heldBeats = beats;
-      for (let i = index + 1; round.events[i]?.[3]?.tie; i += 1) heldBeats += round.events[i][0];
-      for (const pitch of eventPitches(event)) {
-        audio.play(pitch, heldBeats * beatMs / 1000 * (notation?.staccato ? .5 : .9));
+    const [beats] = event;
+    if (progress.sound) {
+      for (const note of eventSounds(round.events, index)) {
+        audio.play(note.pitch, note.beats * beatMs / 1000 * (note.staccato ? .5 : .9));
       }
     }
     updateRound();
@@ -611,5 +654,6 @@ if (globalThis.ResizeObserver) {
 
 updateCourse();
 updateSound();
+updateKeyLabels();
 selectLesson(progress.lesson);
 switchView('practice');

@@ -1,4 +1,4 @@
-import { eventOffset, eventPitches } from './score.mjs';
+import { eventAttacks, eventOffset } from './score.mjs';
 
 export function createRound(lesson, startMeasure = 0) {
   const events = lesson.bars.flat();
@@ -7,7 +7,7 @@ export function createRound(lesson, startMeasure = 0) {
     events,
     startMeasure,
     startEvent,
-    playable: events.flatMap((event, index) => index >= startEvent && eventPitches(event).length && !event[3]?.tie ? [index] : []),
+    playable: events.flatMap((event, index) => index >= startEvent && eventAttacks(event).length ? [index] : []),
     index: 0,
     accepted: [],
     missed: false,
@@ -20,7 +20,7 @@ export function createRound(lesson, startMeasure = 0) {
 
 export function remainingPitches(round) {
   const event = round.events[round.playable[round.index]];
-  return event ? eventPitches(event).filter((pitch) => !round.accepted.includes(pitch)) : [];
+  return event ? eventAttacks(event).filter((pitch) => !round.accepted.includes(pitch)) : [];
 }
 
 export function playPitch(round, pitch) {

@@ -77,7 +77,10 @@
             </div>
             <div class="practice-input">
               <div id="piano" class="piano" role="group" aria-label="Bàn phím piano"></div>
-              <p id="keyboard-help" class="keyboard-help"><span class="touch-help">Chạm vào phím piano.</span> <span class="typing-help">Dùng các chữ trên phím trắng để chơi bằng bàn phím máy tính.</span></p>
+              <div id="keyboard-controls" class="keyboard-controls">
+                <button type="button" id="key-labels" class="quiet" aria-controls="piano" aria-pressed="false">Hiện nhãn phím</button>
+                <p id="keyboard-help" class="keyboard-help"></p>
+              </div>
               <section id="microphone-panel" class="microphone-panel" aria-label="Mic đàn thật" hidden>
                 <div class="mic-heading">
                   <div>

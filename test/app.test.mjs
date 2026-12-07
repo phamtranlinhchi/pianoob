@@ -23,9 +23,14 @@ test('a learner can toggle hints, finish a round, and reopen lessons from the ro
   const byId = (id) => document.getElementById(id);
   assert.equal(byId('lesson-title').textContent, 'Ba phím đầu tiên');
   assert.equal(document.querySelectorAll('.score-note-name').length, 0);
+  assert.equal(byId('key-labels').getAttribute('aria-pressed'), 'true');
   byId('note-names').click();
   assert.equal(document.querySelector('.score-note-name.current').textContent, 'C');
   assert.equal(readProgress(storage, 12).showNoteNames, true);
+  byId('key-labels').click();
+  assert.equal(byId('piano').classList.contains('show-key-labels'), false);
+  assert.equal(readProgress(storage, 12).showKeyLabels, false);
+  assert.equal(document.querySelector('.score-note-name.current').textContent, 'C');
   byId('note-names').click();
   assert.equal(document.querySelectorAll('.score-note-name').length, 0);
   byId('hint').click();
@@ -60,6 +65,7 @@ test('a learner can toggle hints, finish a round, and reopen lessons from the ro
 
   document.querySelector('[data-mode="microphone"]').click();
   assert.equal(byId('piano').hidden, true);
+  assert.equal(byId('keyboard-controls').hidden, true);
   assert.equal(byId('microphone-panel').hidden, false);
   assert.match(byId('microphone-help').textContent, /lần lượt từng nốt/);
   assert.equal(byId('microphone-status').textContent, 'Mic đang tắt');
@@ -68,6 +74,8 @@ test('a learner can toggle hints, finish a round, and reopen lessons from the ro
   document.querySelector('[data-mode="virtual"]').click();
   assert.equal(byId('microphone-panel').hidden, true);
   assert.equal(byId('piano').hidden, false);
+  assert.equal(byId('keyboard-controls').hidden, false);
+  assert.equal(byId('key-labels').getAttribute('aria-pressed'), 'false');
   assert.equal(byId('round-progress').textContent, '1/6');
 
   document.querySelector('[data-view="songs"]').click();

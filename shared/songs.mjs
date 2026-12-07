@@ -1,3 +1,5 @@
+import { mergeHandBars } from './score.mjs';
+
 const short = { staccato: true };
 const tied = { tie: true };
 
@@ -20,20 +22,47 @@ const opening = [
   openingBar([67, 75], [67, 75], [67, 79], 75),
 ];
 
+function bassQuarterBar(pitches, detached) {
+  return Array.from({ length: 4 }, (_, beat) => [1, pitches, null, beat < detached ? short : undefined]);
+}
+
+function bassEighthBar(pattern) {
+  return [...pattern, ...pattern].map((pitch, beat) => [.5, pitch, null, beat < 4 ? short : undefined]);
+}
+
+function bassOctaves(pitches, endsWithNote = true) {
+  return endsWithNote ? [[.5, pitches], [3, null], [.5, pitches]] : [[.5, pitches], [3.5, null]];
+}
+
+const anotherDayBass = [
+  bassQuarterBar([56, 63], 2), bassQuarterBar([58, 65], 2),
+  bassQuarterBar([51, 58], 2), bassQuarterBar([48, 55], 2),
+  bassEighthBar([44, 51, 56, 51]), bassEighthBar([46, 53, 58, 53]),
+  bassEighthBar([39, 46, 51, 46]), bassEighthBar([36, 43, 48, 43]),
+  bassOctaves([32, 44]), bassOctaves([34, 46]),
+  bassOctaves([36, 48]), bassOctaves([31, 43], false),
+  bassQuarterBar([32, 44], 4), bassQuarterBar([34, 46], 4),
+  bassQuarterBar([36, 48], 4), bassQuarterBar([31, 43], 4),
+];
+
 export const songs = [
   {
     id: 'another-day-of-sun',
+    scoreId: 'another-day-of-sun-both-hands',
     title: 'Another Day of Sun',
     composer: 'Justin Hurwitz',
     level: 'Trung cấp',
-    stage: 0,
-    keyboardRange: [55, 82],
+    stage: 2,
+    keyboardPerMeasure: true,
     keySignature: ['B♭', 'E♭', 'A♭'],
-    spellings: { 56: 'A♭', 58: 'B♭', 63: 'E♭', 68: 'A♭', 70: 'B♭', 75: 'E♭', 80: 'A♭', 82: 'B♭' },
-    description: 'Tập tay phải theo 16 ô nhịp trong ảnh bạn gửi. Hai nốt đầu A♭4 và C5 được bấm cùng lúc.',
-    tip: ['Tìm hai phím trước khi bấm', 'Đặt tay phải lên A♭4 và C5. Khi có dấu nối, giữ nốt đang vang rồi đọc tiếp, không bấm lại ở đầu dấu nối.'],
+    spellings: {
+      32: 'A♭', 34: 'B♭', 39: 'E♭', 44: 'A♭', 46: 'B♭', 51: 'E♭',
+      56: 'A♭', 58: 'B♭', 63: 'E♭', 68: 'A♭', 70: 'B♭', 75: 'E♭', 80: 'A♭', 82: 'B♭',
+    },
+    description: 'Luyện 16 ô nhịp đủ hai tay từ ảnh sheet. Chọn từng tay để tập riêng trước khi ghép.',
+    tip: ['Bắt đầu từ ô đầu', 'Tay phải đánh A♭4 và C5, tay trái đánh A♭3 và E♭4. Giữ nốt có dấu nối và đợi đến lần bấm tiếp theo.'],
     source: { name: 'Ảnh sheet do bạn cung cấp' },
-    bars: [
+    bars: mergeHandBars([
       ...opening, ...opening,
       riffBar([56, 60, 63, 63, 56, null, 56, 60, 63, 63]),
       riffBar([58, 62, 65, 65, 58, null, 62, 65, 70, 68]),
@@ -43,7 +72,7 @@ export const songs = [
       riffBar([[58,70], [62,74], [65,77], [65,77], [58,70], null, [62,74], [65,77], [70,82], [68,80]]),
       riffBar([[67,79], [63,75], [60,72], [60,72], [67,79], null, [67,79], [63,75], [60,72], [60,72]]),
       riffBar([[62,74], [58,70], [55,67], [55,67], [62,74], null, [62,74], [58,70], [55,67], [55,67]]),
-    ],
+    ], anotherDayBass),
   },
   {
     id: 'twinkle',

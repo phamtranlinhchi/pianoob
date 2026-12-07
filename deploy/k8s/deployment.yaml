@@ -24,7 +24,7 @@ spec:
         - name: ghcr-pull-secret
       containers:
         - name: pianoob
-          image: ghcr.io/phamtranlinhchi/pianoob:1.1.0
+          image: ghcr.io/phamtranlinhchi/pianoob:1.2.0
           env:
             - name: PIANOOB_AUTH_DB
               value: /data/accounts.sqlite

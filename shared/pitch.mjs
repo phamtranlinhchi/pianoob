@@ -3,7 +3,8 @@ export function createPitchDetector(sampleRate, frameSize) {
   const stride = Math.max(1, Math.floor(sampleRate / 12_000));
   const rate = sampleRate / stride;
   const reduced = new Float32Array(Math.floor(frameSize / stride));
-  const maxLag = Math.ceil(rate / 90);
+  const minFrequency = 45;
+  const maxLag = Math.ceil(rate / minFrequency);
   const width = reduced.length - maxLag - 1;
   const differences = new Float64Array(maxLag + 2);
 
@@ -44,7 +45,7 @@ export function createPitchDetector(sampleRate, frameSize) {
       const frequency = rate / period;
       const midi = 69 + 12 * Math.log2(frequency / 440);
       const pitch = Math.round(midi);
-      if (frequency < 90 || frequency > 1100 || Math.abs(midi - pitch) > .38) return unpitched;
+      if (frequency < minFrequency || frequency > 1100 || Math.abs(midi - pitch) > .38) return unpitched;
       return { pitch, rms };
     }
     return unpitched;

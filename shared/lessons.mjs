@@ -62,13 +62,13 @@ export const pitchClassName = (pitch, spellings) => spellings?.[pitch] ?? noteNa
 export const pitchName = (pitch, spellings) => `${pitchClassName(pitch, spellings)}${Math.floor(pitch / 12) - 1}`;
 export const diatonicIndex = (pitch) => Math.floor(pitch / 12) * 7 + diatonicOffsets.indexOf(pitch % 12);
 
-export function keyboardFor(stage, range) {
+export function keyboardFor(stage, range, firstShortcut = 0) {
   const whiteNotes = range
     ? Array.from({ length: range[1] - range[0] + 3 }, (_, index) => range[0] - 1 + index)
         .filter((pitch) => diatonicOffsets.includes(pitch % 12))
     : naturalPitches.filter((pitch) => stage === 2 || (stage === 0 ? pitch >= 60 : pitch <= 60));
   return whiteNotes.flatMap((pitch, index) => {
-    const white = { pitch, shortcut: range ? extendedShortcuts[index] : shortcuts[naturalPitches.indexOf(pitch)] };
-    return whiteNotes[index + 1] === pitch + 2 ? [white, { pitch: pitch + 1 }] : [white];
+    const white = { pitch, shortcut: range ? extendedShortcuts[firstShortcut + index] : shortcuts[naturalPitches.indexOf(pitch)] };
+    return whiteNotes[index + 1] === pitch + 2 ? [white, { pitch: pitch + 1, black: true }] : [white];
   });
 }

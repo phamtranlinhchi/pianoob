@@ -71,6 +71,7 @@ h1, h2, p, dl { margin: 0; }
 .tempo-control select:focus-visible { outline: 2px solid #daceff; outline-offset: 2px; }
 .staff { background: #f4f0fa; color: #302840; border-radius: 9px; overflow: hidden; min-height: 120px; display: grid; align-content: center; }
 .staff svg { display: block; width: 100%; height: auto; min-height: 105px; max-height: 230px; }
+.staff.extended-score:not(.score-overview) svg { max-height: 300px; }
 .score-panel { min-width: 0; }
 .score-navigation, .score-browsing { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
 .score-navigation { margin-bottom: 8px; }
@@ -98,19 +99,22 @@ h1, h2, p, dl { margin: 0; }
 #feedback.bad { color: #ffb1ba; }
 .piano { display: flex; gap: 2px; }
 .piano-section { flex: var(--white-count) 1 0; min-width: 0; }
-.piano-caption, .touch-help, .roadmap-progress { display: none; }
+.piano-caption, .roadmap-progress { display: none; }
 .piano-keys { position: relative; display: flex; gap: 2px; height: clamp(104px, 14vw, 146px); touch-action: manipulation; }
 .key { position: relative; background: linear-gradient(0deg, #dad7e7, #fffcff 80%); border: 0; border-radius: 0 0 6px 6px; flex: 1; min-width: 0; color: #454155; padding: 0 0 7px; display: flex; align-items: flex-end; justify-content: center; box-shadow: inset 0 -4px #bcb8ce; }
 .key.black { position: absolute; z-index: 1; width: calc(62% / var(--white-count)); height: 59%; left: calc(var(--position) * 100% / var(--white-count)); transform: translateX(-50%); background: #252335; color: #e4ddf4; box-shadow: inset 0 -4px #10101a; }
 .key span { font-size: clamp(.61rem, 1.5vw, .82rem); font-weight: 660; }
-.key-labels { display: grid; justify-items: center; gap: 1px; }
-.key .key-note-name { display: none; }
-.show-note-names .key .key-note-name { display: block; font-size: clamp(.82rem, 2vw, 1rem); font-weight: 750; line-height: 1; }
-.show-note-names .key .key-shortcut { opacity: .75; font-size: .65rem; }
+.key-labels { display: none; justify-items: center; gap: 1px; }
+.show-key-labels .key-labels { display: grid; }
+.key .key-note-name { font-size: clamp(.82rem, 2vw, 1rem); font-weight: 750; line-height: 1; }
+.key .key-shortcut { opacity: .75; font-size: .65rem; }
+.touch-keyboard .key-shortcut { display: none; }
 .key.hinted, .key.playing { background: #c6b3ff; color: #281740; box-shadow: inset 0 -4px #987bd9; }
 .key.hit { background: #9ee9cf; color: #143e33; box-shadow: inset 0 -4px #63b499; }
 .key.miss { background: #f4a0ab; color: #431e2b; box-shadow: inset 0 -4px #c67080; }
-.keyboard-help { color: var(--muted); font-size: .81rem; margin-top: 10px; line-height: 1.45; }
+.keyboard-controls { display: flex; flex-wrap: wrap; gap: 7px 12px; align-items: center; margin-top: 10px; }
+.keyboard-controls button[aria-pressed="true"] { background: #3c305c; border-color: #a38ae5; }
+.keyboard-help { color: var(--muted); font-size: .81rem; line-height: 1.45; }
 .microphone-panel { padding: 12px; border: 1px solid var(--border); border-radius: 9px; background: #222336; }
 .mic-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .microphone-panel p { color: var(--muted); font-size: .875rem; line-height: 1.45; margin-top: 4px; }
@@ -193,7 +197,6 @@ h1, h2, p, dl { margin: 0; }
   button { touch-action: manipulation; }
   .quiet, .primary, .nav-button, .stage, .tempo-control select { min-height: 44px; }
   .heading-actions .rotate-control { display: inline-flex; }
-  .touch-help { display: inline; }
 }
 @media (max-width: 540px), (max-width: 680px) and (orientation: portrait) {
   .piano-split { flex-direction: column; gap: 8px; }
@@ -227,9 +230,6 @@ h1, h2, p, dl { margin: 0; }
   #score-overview { grid-column: 1 / -1; margin-left: 0; justify-self: end; }
   #feedback { flex: 1 1 140px; }
   #sound { font-size: .81rem; padding-inline: 8px; }
-}
-@media (max-width: 630px) and (any-hover: none) and (pointer: coarse) {
-  .typing-help { display: none; }
 }
 @media (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
   main { padding-top: 12px; }

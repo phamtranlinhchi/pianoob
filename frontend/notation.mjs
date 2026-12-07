@@ -1,5 +1,5 @@
 import { diatonicIndex, pitchClassName, pitchName } from '../shared/lessons.mjs';
-import { beatsPerMeasure, eventOffset, eventPitches, handPitches, scoreMeter } from '../shared/score.mjs';
+import { beatsPerMeasure, eventAttacks, eventOffset, handNotation, handPitches, measureOfEvent, scoreMeter } from '../shared/score.mjs';
 
 const svgNamespace = 'http://www.w3.org/2000/svg';
 
@@ -45,7 +45,10 @@ function drawNotes(pitches, beats, staff, x, className, lesson, notation) {
     } else {
       group.append(element('path', { d: `M${x-2} ${y-6}l6 7-4 6 4 5q-8-3-3 5l-3-1q-6-6 1-7l-5-4 4-6z` }));
     }
-    if (beats === 1.5 || beats === 3) group.append(element('circle', { cx: x + 8, cy: y + 6, r: 1.45 }));
+    if (beats === 1.5 || beats === 3 || beats === 3.5) {
+      group.append(element('circle', { cx: x + 8, cy: y + 6, r: 1.45 }));
+      if (beats === 3.5) group.append(element('circle', { cx: x + 13, cy: y + 6, r: 1.45 }));
+    }
     return group;
   }
   const notes = pitches.map((pitch) => {
@@ -98,10 +101,7 @@ function drawNotes(pitches, beats, staff, x, className, lesson, notation) {
 }
 
 export function scoreWindow(lesson, index, measureLimit) {
-  const active = Math.min(index, lesson.bars.flat().length - 1);
-  let measure = 0;
-  let offset = 0;
-  while (active >= offset + lesson.bars[measure].length) offset += lesson.bars[measure++].length;
+  const measure = measureOfEvent(lesson, index);
   const first = Math.floor(measure / measureLimit) * measureLimit;
   return { bars: lesson.bars.slice(first, first + measureLimit), offset: eventOffset(lesson, first), first };
 }
@@ -125,6 +125,7 @@ export function renderScore(container, lesson, index, demoIndex = -1, showNoteNa
       : Math.max(250, Math.min(staffWidth, system.bars.length * (minBarWidth + 15) + 80)),
   });
   container.classList.toggle('score-overview', overview);
+  container.classList.toggle('extended-score', Boolean(lesson.keyboardPerMeasure));
   if (overview) {
     const perLine = staffWidth < 470 ? 3 : 4;
     const rows = [];
@@ -142,14 +143,15 @@ function drawSystem({ bars, offset, first }, lesson, {
   index, demoIndex, activeIndex, startEvent, showNoteNames, events, left, signature, overview, width,
 }) {
   const twoHands = lesson.stage === 2;
-  const height = twoHands ? 190 : lesson.keyboardRange ? 140 : 118;
+  const deepRegister = Boolean(lesson.keyboardPerMeasure);
+  const height = twoHands ? (deepRegister ? 269 : 190) : (lesson.keyboardRange || deepRegister ? 147 : 118);
   const titleId = `score-title-${first}`;
   const svg = element('svg', { viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-labelledby': titleId, preserveAspectRatio: 'xMidYMid meet' });
   const interval = activeIndex >= offset && activeIndex < offset + bars.flat().length ? events[activeIndex] : null;
-  const accessibleNotes = interval && eventPitches(interval).map((pitch) => pitchName(pitch, lesson.spellings)).join(' và ');
+  const accessibleNotes = interval && eventAttacks(interval).map((pitch) => pitchName(pitch, lesson.spellings)).join(' và ');
   svg.append(element('title', { id: titleId }, `Khuông nhạc, từ ô nhịp ${first + 1} đến ${first + bars.length}.${accessibleNotes ? ` Nốt hiện tại: ${accessibleNotes}.` : ''}`));
   if (overview) svg.append(element('text', { x: 12, y: 19, class: 'overview-measure' }, String(first + 1)));
-  const staves = twoHands ? [{ bass: false, top: 36 }, { bass: true, top: 115 }] : [{ bass: lesson.stage === 1, top: 36 }];
+  const staves = twoHands ? [{ bass: false, top: 36 }, { bass: true, top: deepRegister ? 156 : 115 }] : [{ bass: lesson.stage === 1, top: 36 }];
   const right = width - 13;
   const barWidth = (right - left) / bars.length;
   const measureBeats = beatsPerMeasure(lesson);
@@ -181,8 +183,9 @@ function drawSystem({ bars, offset, first }, lesson, {
   if (twoHands) svg.append(line(12, firstY, 12, lastY));
   for (const [barIndex, bar] of bars.entries()) {
     let beat = 0;
-    let previousX;
-    for (const [position, [beats, rightPitch, leftPitch, notation]] of bar.entries()) {
+    const previousX = [];
+    for (const [position, event] of bar.entries()) {
+      const [beats] = event;
       const relativePosition = (beat / measureBeats + position / bar.length) / 2;
       const x = left + barIndex * barWidth + 12 + relativePosition * (barWidth - 20);
       const className = eventIndex === demoIndex ? 'demo' : eventIndex < index && eventIndex >= startEvent ? 'completed' : eventIndex === index ? 'current' : '';
@@ -190,22 +193,26 @@ function drawSystem({ bars, offset, first }, lesson, {
         markerLayer.append(element('rect', { x: x - 12, y: 8, width: 24, height: height - 16, rx: 9, fill: '#e5d9fb' }));
       }
       for (const staff of staves) {
-        const pitches = handPitches(staff.bass ? leftPitch : rightPitch);
-        svg.append(drawNotes(pitches, beats, staff, x, className, lesson, notation));
-        if (notation?.tie && previousX != null && pitches.length) {
+        const hand = Number(staff.bass);
+        const info = handNotation(event, hand);
+        if (!info) continue;
+        const pitches = handPitches(event[hand + 1]);
+        svg.append(drawNotes(pitches, info.beats, staff, x, className, lesson, info));
+        const from = previousX[hand];
+        if (info.tie && from != null && pitches.length) {
           const y = staff.top + 34 - Math.max(...pitches.map((pitch) => noteSteps(pitch, staff.bass, lesson.spellings))) * 5;
-          svg.append(element('path', { class: 'score-tie', d: `M${previousX + 4} ${y}Q${(x + previousX) / 2} ${y - 12} ${x - 4} ${y}` }));
+          svg.append(element('path', { class: 'score-tie', d: `M${from + 4} ${y}Q${(x + from) / 2} ${y - 12} ${x - 4} ${y}` }));
         }
-        if (showNoteNames && pitches.length && ((!overview && !lesson.keyboardRange) || className === 'current' || className === 'demo')) {
+        if (showNoteNames && !info.tie && pitches.length && ((!overview && !lesson.keyboardRange && !deepRegister) || className === 'current' || className === 'demo')) {
           svg.append(element('text', {
-            x, y: staff.top + (lesson.keyboardRange ? 85 : 65), 'text-anchor': 'middle',
+            x, y: staff.top + (deepRegister ? 94 : lesson.keyboardRange ? 85 : 65), 'text-anchor': 'middle',
             class: `score-note-name ${className}`, 'aria-hidden': 'true',
           }, pitches.map((pitch) => pitchClassName(pitch, lesson.spellings)).join(' + ')));
         }
+        previousX[hand] = x;
       }
       eventIndex += 1;
       beat += beats;
-      previousX = x;
     }
     const x = left + (barIndex + 1) * barWidth;
     svg.append(line(x, firstY, x, lastY));

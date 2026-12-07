@@ -17,6 +17,7 @@ export function decodeProgress(raw, lessonCount) {
   return {
     lesson, completed, songScores, sound: value?.sound !== false,
     showNoteNames: value?.showNoteNames === true,
+    showKeyLabels: typeof value?.showKeyLabels === 'boolean' ? value.showKeyLabels : null,
     demoTempo: demoTempos.includes(value?.demoTempo) ? value.demoTempo : 55,
   };
 }
